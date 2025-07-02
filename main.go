@@ -194,6 +194,10 @@ type Options struct {
 		Quick      bool `cli:"-q, --quick"`
 	} `cli:"tree"`
 
+	Values struct {
+		ShowKeys bool `cli:"--keys"`
+	} `cli:"values"`
+
 	Target struct {
 		JSON        bool     `cli:"--json"`
 		Interactive bool     `cli:"-i, --interactive"`
@@ -2188,6 +2192,77 @@ vaults. This flag does nothing for kv v1 mounts.
 			fmt.Printf(strings.Join(secrets.Paths(), "\n"))
 			fmt.Printf("\n")
 		}
+		return nil
+	})
+
+	r.Dispatch("values", &Help{
+		Summary: "Find secrets containing specified values",
+		Usage:   "safe values [--keys] VALUE [VALUE ...] [PATH ...]",
+		Type:    NonDestructiveCommand,
+		Description: `
+Searches the hierarchy of secrets for any that contain the specified value(s).
+By default, outputs just the paths of secrets containing any of the values.
+With --keys, outputs the location in the format <path>:<key> for each match.
+
+Multiple values can be specified and the command will find secrets containing
+any of the given values. Paths at the end of the argument list are treated as
+search locations. If no paths are specified, defaults to searching under 'secret'.
+
+Examples:
+  safe values password123                    # Find secrets containing this value
+  safe values --keys password123 secret/prod  # Show which keys have this value
+  safe values val1 val2 val3 secret/         # Find any of these values
+`,
+	}, func(command string, args ...string) error {
+		rc.Apply(opt.UseTarget)
+
+		if len(args) < 1 {
+			r.ExitWithUsage("values")
+		}
+
+		// Separate values from paths
+		// Simple heuristic: paths contain "/" or are common mount points
+		var values []string
+		var paths []string
+		
+		// Find where paths start (working backwards)
+		pathStart := len(args)
+		for i := len(args) - 1; i >= 0; i-- {
+			arg := args[i]
+			// Check if this looks like a path
+			if strings.Contains(arg, "/") || arg == "secret" || arg == "cubbyhole" || arg == "sys" {
+				pathStart = i
+			} else {
+				// Not a path pattern, stop checking
+				break
+			}
+		}
+		
+		values = args[:pathStart]
+		if pathStart < len(args) {
+			paths = args[pathStart:]
+		}
+		
+		// Need at least one value
+		if len(values) == 0 {
+			return fmt.Errorf("no values specified to search for")
+		}
+		
+		// Default to secret if no paths specified
+		if len(paths) == 0 {
+			paths = append(paths, "secret")
+		}
+
+		v := connect(true)
+		results, err := v.FindValueMatches(paths, values, opt.Values.ShowKeys)
+		if err != nil {
+			return err
+		}
+
+		for _, result := range results {
+			fmt.Printf("%s\n", result)
+		}
+
 		return nil
 	})
 

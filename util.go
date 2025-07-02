@@ -30,7 +30,7 @@ func duration(s string) (time.Duration, error) {
 }
 
 func uniq(l []string) []string {
-	seen := make(map[string] bool)
+	seen := make(map[string]bool)
 	u := make([]string, 0)
 
 	for _, s := range l {

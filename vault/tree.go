@@ -637,7 +637,7 @@ func (s Secrets) printableTree(color, secrets bool, index int) *tree.Node {
 		if len(s[0].Versions) > 0 && len(s[0].Versions[len(s[0].Versions)-1].Data.Keys()) > 0 {
 			keys := s[0].Versions[len(s[0].Versions)-1].Data.Keys()
 			sort.Strings(keys) // Sort keys for consistent output
-			
+
 			// Create child nodes for each key instead of appending to the name
 			for _, key := range keys {
 				keyName := fmt.Sprintf(":%s", key)
@@ -933,4 +933,69 @@ func (w *treeWorker) workVersions(t secretTree) ([]secretTree, error) {
 	}
 
 	return ret, nil
+}
+
+func (v *Vault) FindValueMatches(paths []string, targetValues []string, showKeys bool) ([]string, error) {
+	// Use a map to track unique results
+	resultMap := make(map[string]bool)
+	
+	// Create a map for faster value lookups
+	valueMap := make(map[string]bool)
+	for _, val := range targetValues {
+		valueMap[val] = true
+	}
+
+	for _, path := range paths {
+		secrets, err := v.ConstructSecrets(path, TreeOpts{
+			FetchKeys:           true,
+			AllowDeletedSecrets: false,
+			SkipVersionInfo:     false,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		for _, secret := range secrets {
+			if len(secret.Versions) == 0 {
+				continue
+			}
+
+			// Check the latest version
+			latestVersion := secret.Versions[len(secret.Versions)-1]
+			if latestVersion.State != SecretStateAlive {
+				continue
+			}
+
+			foundInSecret := false
+			for _, key := range latestVersion.Data.Keys() {
+				value := latestVersion.Data.Get(key)
+				if valueMap[value] {
+					if showKeys {
+						// Add path:key format
+						result := fmt.Sprintf("%s:%s",
+							EscapePathSegment(secret.Path),
+							EscapePathSegment(key))
+						resultMap[result] = true
+					} else {
+						// Just mark that this secret contains a matching value
+						foundInSecret = true
+					}
+				}
+			}
+			
+			// If not showing keys and we found a match, add just the path
+			if !showKeys && foundInSecret {
+				resultMap[EscapePathSegment(secret.Path)] = true
+			}
+		}
+	}
+
+	// Convert map to sorted slice
+	results := make([]string, 0, len(resultMap))
+	for result := range resultMap {
+		results = append(results, result)
+	}
+	sort.Strings(results)
+
+	return results, nil
 }

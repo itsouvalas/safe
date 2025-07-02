@@ -161,7 +161,7 @@ func (c *Config) Write() error {
 	return ioutil.WriteFile(svtoken(), b, 0600)
 }
 
-//Returns the path of the file that the certificates were written into
+// Returns the path of the file that the certificates were written into
 func writeTempCACerts(certs []string) (string, error) {
 	cleanupLock.Lock()
 	defer cleanupLock.Unlock()
@@ -348,7 +348,7 @@ func (c *Config) Vault(which string) (*Vault, error) {
 	return v, nil
 }
 
-//Cleanup will clean up any temporary files that the rc package may have made.
+// Cleanup will clean up any temporary files that the rc package may have made.
 // Cleanup is thread-safe and can be called multiple times.
 func Cleanup() {
 	cleanupLock.Lock()
